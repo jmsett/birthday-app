@@ -8,7 +8,42 @@ export const CATEGORIES = [
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const STORAGE_KEY = 'dayglow.birthdays.v1';
 export const THEME_KEY = 'dayglow.theme.v1';
-export const THEMES = ['cyberpunk', 'synthwave', 'bladerunner'];
+export const CUSTOM_THEME_KEY = 'dayglow.custom-palette.v1';
+export const DEFAULT_THEME = 'synthwave';
+export const THEMES = ['synthwave', 'cyberpunk', 'bladerunner', 'custom'];
+export const DEFAULT_CUSTOM_PALETTE = Object.freeze({
+  bg: '#15101f', panel: '#20182d', text: '#f6ebff', muted: '#b4a1c4',
+  accent: '#f5a0e2', line: '#42314f', family: '#f7c477', close: '#f291d1',
+  friends: '#7ddce8', partner: '#b69afa', other: '#a6cbb5',
+});
+export function validatePalette(value) {
+  if (!value || typeof value !== 'object') throw new Error('Choose a color for every palette field.');
+  const palette = {};
+  for (const key of Object.keys(DEFAULT_CUSTOM_PALETTE)) {
+    if (typeof value[key] !== 'string' || !/^#[0-9a-f]{6}$/i.test(value[key])) throw new Error('Use six-digit hex colors, such as #f291d1.');
+    palette[key] = value[key].toLowerCase();
+  }
+  return palette;
+}
+const rgb = hex => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16));
+const mix = (a, b, amount) => '#' + rgb(a).map((v, i) => Math.round(v * (1 - amount) + rgb(b)[i] * amount).toString(16).padStart(2, '0')).join('');
+export function luminance(hex) {
+  const channels = rgb(hex).map(value => { const s = value / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+export function contrastRatio(a, b) {
+  const x = luminance(a), y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+export function paletteTokens(value) {
+  const palette = validatePalette(value);
+  return {
+    ...palette,
+    raised: mix(palette.panel, palette.text, 0.06),
+    cell: mix(palette.panel, palette.text, 0.1),
+    'accent-ink': contrastRatio(palette.accent, '#000000') >= contrastRatio(palette.accent, '#ffffff') ? '#000000' : '#ffffff',
+  };
+}
 export const daysInMonth = (year, month) => new Date(year, month, 0).getDate();
 export const categoryLabel = id => CATEGORIES.find(c => c.id === id)?.label || 'Other';
 export function validateRecord(record) {

@@ -10,7 +10,8 @@ On phones, the compact overview shows three months per row, or two on narrow scr
 
 - Add, edit and delete birthdays, with optional birth year and personal notes.
 - Filter by Family, Close friends, Friends, Partner or Other.
-- Switch between Cyberpunk, Synthwave and Blade Runner palettes in Settings.
+- Synthwave is the default palette. Settings also offers Cyberpunk, Blade Runner and Custom.
+- Custom colors include background, surface, accent, text, secondary text, borders and all five birthday categories. Use color pickers or six-digit hex values; changes preview live and save on the device. Derived surfaces and contrasting button text update automatically. Reset restores the custom palette to Synthwave colors.
 - Upcoming birthdays include countdowns and ages when a birth year is known.
 - Explore sample birthdays in an isolated demo; samples never enter your saved collection.
 - Export and merge JSON backups in Settings. Import preserves existing records and skips duplicate IDs or matching names/dates.
@@ -24,7 +25,7 @@ A Chrome-badged home-screen shortcut is different from an Android PWA installed 
 
 Data stays in this browser's local storage on this device. No account, server database, analytics, cloud sync or third-party runtime requests are involved. Installed apps and browsers may have different storage on some platforms. Export a backup before switching browsers/devices or clearing site data. Private browsing or browser eviction can remove local data. Backups contain readable personal information, so store them somewhere private.
 
-The app was previously called Dayglow. Its legacy `dayglow.birthdays.v1` and `dayglow.theme.v1` storage keys, backup schema, service-worker cache prefix, and `/birthday-app/` PWA identity are retained so renaming does not discard data or create another installed-app identity. Older backups still import normally; new backup downloads use the `birthdays-backup-` filename prefix.
+The app was previously called Dayglow. Its legacy `dayglow.birthdays.v1` and `dayglow.theme.v1` storage keys, backup schema, service-worker cache prefix, and `/birthday-app/` PWA identity are retained so renaming does not discard data or create another installed-app identity. Custom colors use `dayglow.custom-palette.v1`. Existing selected themes are respected; visits without a saved theme use Synthwave. Older backups still import normally; new backup downloads use the `birthdays-backup-` filename prefix. Birthday backups contain birthdays; appearance preferences remain local to the browser.
 
 February 29 birthdays appear on February 28 in non-leap years. The actual February 29 birthday remains saved. Dates use the device's local time; countdowns account for daylight saving changes. Birthdays does not send background birthday notifications.
 
@@ -46,7 +47,9 @@ The manifest's identity, launch URL and scope are explicitly `/birthday-app/`, m
 
 When changing any app-shell asset, increment `CACHE`'s release suffix in `sw.js`. A complete new shell is cached during installation. Updates wait until all older Birthdays windows close or the user clicks **Update app**, which activates the prepared shell and reloads. Installation metadata is refreshed from the network when available and cached for offline use. Birthdays are separate from the app-shell cache and survive app updates.
 
-For the first update from the original release, open the site online once, close all Birthdays tabs and installed windows, then reopen it before retrying installation. The old release cannot display the new update button. There is no need to clear browser data. Android's native installer and WebAPK launch still require checking on an Android device; desktop Chrome's manifest/installability checks do not verify that platform integration.
+For the first update from the original release, open the site online once, close all Birthdays tabs and installed windows, then reopen it before retrying installation. The old release cannot display the new update button. There is no need to clear browser data. Android WebAPK installation and standalone launch were verified using USB debugging on Android 13 / Chrome 156.0.8078.79. Earlier failed attempts returned Chrome's `NOT_ENOUGH_SPACE` result; a fresh install returned `SUCCESS` and registered an app-drawer launcher.
+
+The logo uses fixed Synthwave colors across themes. Regenerate its PNG install icons from `assets/icon.svg` with `python3 scripts/render-icons.py` (requires Pillow). Icon URLs carry a version so Chrome can detect the changed app identity artwork. An already installed Android launcher icon refreshes when Chrome updates the WebAPK metadata.
 
 ## Checks
 
@@ -57,7 +60,7 @@ python3 tests/browser_smoke.py --driver /path/to/chromedriver --chrome /path/to/
 git diff --check
 ```
 
-The suite starts its own temporary server under `/birthday-app/` and checks real add/edit/delete interactions, same-day stacks, search and filters, theme persistence, JSON download/import, duplicate protection, leap days, DST and year rollover, storage failure/recovery, offline reload and saving, and layouts from 320 to 1440 pixels. Screenshots go to ignored `test-results/`. Browser downloads and test data are isolated from your normal browser profile. Native iOS/Android installation should additionally be checked on real devices.
+The suite starts its own temporary server under `/birthday-app/` and checks real add/edit/delete interactions, same-day stacks, search and filters, preset and custom theme persistence, cross-tab palette synchronization, JSON download/import, duplicate protection, leap days, DST and year rollover, storage failure/recovery, offline reload and saving, and layouts from 320 to 1440 pixels. Screenshots go to ignored `test-results/`. Browser downloads and test data are isolated from your normal browser profile. Native iOS installation still needs real-device verification.
 
 ## Files
 

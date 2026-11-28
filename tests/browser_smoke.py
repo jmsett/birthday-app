@@ -90,6 +90,7 @@ def main():
         assert 'Birthdays' in browser.title
         assert element('main').find_element(By.TAG_NAME, 'h1').text == 'Birthdays'
         assert 'Dayglow' not in browser.find_element(By.TAG_NAME, 'body').text
+        assert js('return document.documentElement.dataset.theme') == 'synthwave'
         # Chrome may offer installation immediately in automation. Consume a
         # synthetic dismissed offer to exercise the unavailable-prompt state.
         js('''
@@ -177,6 +178,61 @@ def main():
             assert js('return document.documentElement.dataset.theme') == theme
             assert js('return localStorage.getItem("dayglow.theme.v1")') == theme
             browser.save_screenshot(str(RESULTS / f'theme-{theme}.png'))
+        browser.find_element(By.CSS_SELECTOR, '[data-theme-id="custom"]').click()
+        assert element('custom-palette').is_displayed()
+        assert len(browser.find_elements(By.CSS_SELECTOR, '[data-palette-color]')) == 11
+        for key, value in {'bg': '#ffffff', 'panel': '#f3f4f6', 'text': '#111111', 'family': '#12ab34'}.items():
+            js('''const input=document.getElementById('palette-'+arguments[0]);
+              input.value=arguments[1];input.dispatchEvent(new Event('input',{bubbles:true}));''', key, value)
+        hex_field = browser.find_element(By.CSS_SELECTOR, '[data-palette-hex="friends"]')
+        hex_field.clear()
+        hex_field.send_keys('#0066cc')
+        assert js('return document.documentElement.style.getPropertyValue("--friends")') == '#0066cc'
+        assert js('return getComputedStyle(document.querySelector(".tile-layer[data-category=family]")).backgroundColor') == 'rgb(18, 171, 52)'
+        assert js('return document.documentElement.style.colorScheme') == 'light'
+        assert js('return document.querySelector("meta[name=theme-color]").content') == '#ffffff'
+        assert js('''return [...document.querySelectorAll('.brand-mark i')].map(e=>getComputedStyle(e).backgroundColor)''') == ['rgb(242, 145, 209)', 'rgb(125, 220, 232)', 'rgb(182, 154, 250)', 'rgb(245, 160, 226)']
+        close_dialog()
+        browser.refresh()
+        wait.until(lambda _: js('return document.documentElement.dataset.theme') == 'custom')
+        assert js('return document.documentElement.style.getPropertyValue("--friends")') == '#0066cc'
+        assert len(data()) == 1
+        click('settings-button')
+        assert element('palette-family').get_attribute('value') == '#12ab34'
+        saved_colors = js('return localStorage.getItem("dayglow.custom-palette.v1")')
+        js('''const input=document.querySelector('[data-palette-hex="family"]');
+          input.value='#xyz';input.dispatchEvent(new Event('input',{bubbles:true}));''')
+        assert js('return localStorage.getItem("dayglow.custom-palette.v1")') == saved_colors
+        assert browser.find_element(By.CSS_SELECTOR, '[data-palette-hex="family"]').get_attribute('aria-invalid') == 'true'
+        browser.find_element(By.CSS_SELECTOR, '[data-theme-id="cyberpunk"]').click()
+        assert not element('custom-palette').is_displayed()
+        assert js('return document.documentElement.style.getPropertyValue("--bg")') == ''
+        browser.find_element(By.CSS_SELECTOR, '[data-theme-id="custom"]').click()
+        assert element('palette-bg').get_attribute('value') == '#ffffff'
+        browser.save_screenshot(str(RESULTS / 'custom-palette.png'))
+
+        # Real storage events keep palette edits consistent across open app tabs.
+        original_tab = browser.current_window_handle
+        browser.switch_to.new_window('tab')
+        peer_tab = browser.current_window_handle
+        browser.get(base)
+        wait.until(lambda _: js('return document.documentElement.dataset.theme') == 'custom')
+        click('settings-button')
+        js('''const input=document.getElementById('palette-friends');input.value='#334455';
+          input.dispatchEvent(new Event('input',{bubbles:true}));''')
+        browser.switch_to.window(original_tab)
+        wait.until(lambda _: element('palette-friends').get_attribute('value') == '#334455')
+        assert js('return document.documentElement.style.getPropertyValue("--friends")') == '#334455'
+        browser.switch_to.window(peer_tab)
+        browser.close()
+        browser.switch_to.window(original_tab)
+        click('reset-palette')
+        assert element('palette-bg').get_attribute('value') == '#15101f'
+        assert element('palette-friends').get_attribute('value') == '#7ddce8'
+        browser.find_element(By.CSS_SELECTOR, '[data-theme-id="synthwave"]').click()
+        assert not element('custom-palette').is_displayed()
+        assert js('return document.documentElement.style.getPropertyValue("--friends")') == ''
+        print('PASS: default Synthwave, custom live colors, validation, persistence, cross-tab sync and reset')
         click('export-button')
         wait.until(lambda _: list(pathlib.Path(temporary.name).glob('birthdays-backup-*.json')))
         backup = json.loads(next(pathlib.Path(temporary.name).glob('birthdays-backup-*.json')).read_text())

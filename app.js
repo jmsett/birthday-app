@@ -1,4 +1,4 @@
-import { CATEGORIES, MONTHS, STORAGE_KEY, THEME_KEY, THEMES, daysInMonth, categoryLabel, validateRecord, validateBackup, observedDate, nextBirthday, sortUpcoming, mergeRecords } from './core.js';
+import { CATEGORIES, MONTHS, STORAGE_KEY, THEME_KEY, CUSTOM_THEME_KEY, DEFAULT_THEME, DEFAULT_CUSTOM_PALETTE, THEMES, validatePalette, paletteTokens, luminance, contrastRatio, daysInMonth, categoryLabel, validateRecord, validateBackup, observedDate, nextBirthday, sortUpcoming, mergeRecords } from './core.js';
 
 const $ = id => document.getElementById(id);
 const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -16,8 +16,10 @@ try {
     catch { unreadable = raw; storageBlocked = true; }
   }
 } catch { storageBlocked = true; }
-let theme = 'cyberpunk';
+let theme = DEFAULT_THEME;
 try { const saved = localStorage.getItem(THEME_KEY); if (THEMES.includes(saved)) theme = saved; } catch { /* The storage notice covers blocked storage. */ }
+let customPalette = { ...DEFAULT_CUSTOM_PALETTE };
+try { const saved = localStorage.getItem(CUSTOM_THEME_KEY); if (saved) customPalette = validatePalette(JSON.parse(saved)); } catch { /* Unreadable preferences fall back to the default custom colors. */ }
 let selectedYear = new Date().getFullYear(), filter = 'all', view = 'calendar', demo = false, demoRecords = [], selectedDay = null, stagedImport = null, deferredInstall = null, toastTimer;
 let lastDayCheck = new Date().toDateString();
 const activeRecords = () => demo ? demoRecords : records;
@@ -36,19 +38,52 @@ function commit(next) {
   catch { toast('Couldn’t save. Device storage may be full or unavailable. Export a backup in Settings.'); return false; }
 }
 function setTheme(next, persist = true) {
+  if (!THEMES.includes(next)) return;
   theme = next;
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  applyThemeColors();
   if (persist) { try { localStorage.setItem(THEME_KEY, theme); } catch { toast('Theme changed for this visit. Device storage is unavailable.'); } }
   renderThemes();
+  renderPaletteEditor();
+}
+function applyThemeColors() {
+  document.documentElement.dataset.theme = theme;
+  const tokens = paletteTokens(customPalette);
+  for (const [key, value] of Object.entries(tokens)) {
+    if (theme === 'custom') document.documentElement.style.setProperty(`--${key}`, value);
+    else document.documentElement.style.removeProperty(`--${key}`);
+  }
+  document.documentElement.style.colorScheme = theme === 'custom' ? (luminance(customPalette.bg) > 0.4 ? 'light' : 'dark') : '';
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
 }
 function renderThemes() {
   const themes = [
-    ['cyberpunk', 'Cyberpunk', ['#d4f779', '#e5d47d', '#ee86b1', '#7ad5ca', '#b49ce9']],
     ['synthwave', 'Synthwave', ['#f5a0e2', '#f7c477', '#f291d1', '#7ddce8', '#b69afa']],
+    ['cyberpunk', 'Cyberpunk', ['#d4f779', '#e5d47d', '#ee86b1', '#7ad5ca', '#b49ce9']],
     ['bladerunner', 'Blade Runner', ['#f3b367', '#ecc982', '#ed917d', '#7db6b6', '#b2a2cc']],
+    ['custom', 'Custom', [customPalette.accent, ...CATEGORIES.slice(0, 4).map(c => customPalette[c.id])]],
   ];
-  $('theme-options').innerHTML = themes.map(([id, name, swatches]) => `<button class="theme-button" data-theme-id="${id}" aria-pressed="${theme === id}"><span class="theme-name">${name}</span><span class="swatches" aria-hidden="true">${swatches.map(c => `<i style="--swatch:${c}"></i>`).join('')}</span></button>`).join('');
+  $('theme-options').innerHTML = themes.map(([id, name, swatches]) => `<button class="theme-button" data-theme-id="${id}" aria-pressed="${theme === id}"><span class="theme-name">${name}${id === DEFAULT_THEME ? '<small class="theme-default">Default</small>' : ''}</span><span class="swatches" aria-hidden="true">${swatches.map(c => `<i style="--swatch:${c}"></i>`).join('')}</span></button>`).join('');
+  $('custom-palette').hidden = theme !== 'custom';
+}
+function renderPaletteEditor() {
+  const groups = [
+    ['App colors', [['bg', 'Background'], ['panel', 'Surface'], ['accent', 'Accent'], ['text', 'Text'], ['muted', 'Secondary text'], ['line', 'Borders']]],
+    ['Birthday categories', CATEGORIES.map(c => [c.id, c.label])],
+  ];
+  $('palette-fields').innerHTML = groups.map(([title, fields]) => `<fieldset class="palette-group"><legend>${title}</legend>${fields.map(([key, label]) => `<div class="palette-field"><label for="palette-${key}">${label}</label><input id="palette-${key}" type="color" value="${customPalette[key]}" data-palette-color="${key}"><input class="palette-hex" type="text" value="${customPalette[key]}" data-palette-hex="${key}" aria-label="${label} hex color" maxlength="7" spellcheck="false" autocapitalize="off" autocomplete="off"></div>`).join('')}</fieldset>`).join('');
+  updatePaletteStatus();
+}
+function updatePaletteStatus(saved = false) {
+  const ratio = contrastRatio(customPalette.text, customPalette.bg);
+  $('palette-status').textContent = `${saved ? 'Saved on this device. ' : ''}Text contrast: ${ratio.toFixed(1)}:1.${ratio < 4.5 ? ' Increase contrast for easier reading.' : ''}`;
+}
+function saveCustomPalette() {
+  let saved = false;
+  try { localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(customPalette)); saved = true; }
+  catch { toast('Colors changed for this visit. Device storage is unavailable.'); }
+  applyThemeColors();
+  renderThemes();
+  updatePaletteStatus(saved);
 }
 function renderFilters() {
   const all = activeRecords();
@@ -174,6 +209,36 @@ $('view-all').onclick = () => { setView('people'); $('search').focus(); };
 $('search').addEventListener('input', renderPeople);
 $('filters').addEventListener('click', event => { const button = event.target.closest('[data-filter]'); if (!button) return; filter = button.dataset.filter; render(); $('filters').querySelector(`[data-filter="${filter}"]`).focus({ preventScroll: true }); });
 $('theme-options').addEventListener('click', event => { const button = event.target.closest('[data-theme-id]'); if (!button) return; setTheme(button.dataset.themeId); $('theme-options').querySelector(`[data-theme-id="${theme}"]`).focus({ preventScroll: true }); });
+$('palette-fields').addEventListener('input', event => {
+  const input = event.target.closest('[data-palette-color], [data-palette-hex]');
+  if (!input) return;
+  const key = input.dataset.paletteColor || input.dataset.paletteHex;
+  if (!Object.hasOwn(DEFAULT_CUSTOM_PALETTE, key)) return;
+  const value = input.value.trim();
+  if (!/^#?[0-9a-f]{6}$/i.test(value)) {
+    input.setAttribute('aria-invalid', 'true');
+    $('palette-status').textContent = 'Use a six-digit hex color, such as #f291d1.';
+    return;
+  }
+  customPalette = validatePalette({ ...customPalette, [key]: '#' + value.replace(/^#/, '') });
+  input.removeAttribute('aria-invalid');
+  $(`palette-${key}`).value = customPalette[key];
+  $('palette-fields').querySelector(`[data-palette-hex="${key}"]`).value = customPalette[key];
+  saveCustomPalette();
+});
+$('palette-fields').addEventListener('focusout', event => {
+  const input = event.target.closest('[data-palette-hex]');
+  if (input?.getAttribute('aria-invalid') === 'true') {
+    input.value = customPalette[input.dataset.paletteHex];
+    input.removeAttribute('aria-invalid');
+    updatePaletteStatus();
+  }
+});
+$('reset-palette').onclick = () => {
+  customPalette = { ...DEFAULT_CUSTOM_PALETTE };
+  renderPaletteEditor();
+  saveCustomPalette();
+};
 document.addEventListener('click', event => {
   if (event.target.closest('.close-dialog')) event.target.closest('dialog').close();
   if (event.target.closest('[data-add-first]')) openEditor();
@@ -294,7 +359,12 @@ window.addEventListener('storage', event => {
     render();
     if ($('editor').open) { $('editor').close(); toast('Birthdays changed in another tab. Reopen the person to edit the latest version.'); }
   }
-  if (event.key === THEME_KEY && THEMES.includes(event.newValue)) setTheme(event.newValue, false);
+  if (event.key === CUSTOM_THEME_KEY || event.key === null) {
+    try { customPalette = event.newValue ? validatePalette(JSON.parse(event.newValue)) : { ...DEFAULT_CUSTOM_PALETTE }; }
+    catch { customPalette = { ...DEFAULT_CUSTOM_PALETTE }; }
+    applyThemeColors(); renderThemes(); renderPaletteEditor();
+  }
+  if ((event.key === THEME_KEY && (THEMES.includes(event.newValue) || event.newValue === null)) || event.key === null) setTheme(event.newValue || DEFAULT_THEME, false);
 });
 function refreshDate() { const current = new Date().toDateString(); if (lastDayCheck !== current) { const previousYear = new Date(lastDayCheck).getFullYear(); if (selectedYear === previousYear) selectedYear = new Date().getFullYear(); lastDayCheck = current; $('birth-year').max = new Date().getFullYear(); render(); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDate(); });
