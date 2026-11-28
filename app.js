@@ -44,11 +44,11 @@ function setTheme(next, persist = true) {
 }
 function renderThemes() {
   const themes = [
-    ['cyberpunk', 'Cyberpunk', 'Electric lime · after-dark greens', ['#d4f779', '#e5d47d', '#ee86b1', '#7ad5ca', '#b49ce9']],
-    ['synthwave', 'Synthwave', 'Neon pink · midnight violet', ['#f5a0e2', '#f7c477', '#f291d1', '#7ddce8', '#b69afa']],
-    ['bladerunner', 'Blade Runner', 'Amber glow · rain-washed teal', ['#f3b367', '#ecc982', '#ed917d', '#7db6b6', '#b2a2cc']],
+    ['cyberpunk', 'Cyberpunk', ['#d4f779', '#e5d47d', '#ee86b1', '#7ad5ca', '#b49ce9']],
+    ['synthwave', 'Synthwave', ['#f5a0e2', '#f7c477', '#f291d1', '#7ddce8', '#b69afa']],
+    ['bladerunner', 'Blade Runner', ['#f3b367', '#ecc982', '#ed917d', '#7db6b6', '#b2a2cc']],
   ];
-  $('theme-options').innerHTML = themes.map(([id, name, caption, swatches]) => `<button class="theme-button" data-theme-id="${id}" aria-pressed="${theme === id}"><span class="theme-name">${name}<span class="theme-caption" style="display:block">${caption}</span></span><span class="swatches" aria-hidden="true">${swatches.map(c => `<i style="--swatch:${c}"></i>`).join('')}</span></button>`).join('');
+  $('theme-options').innerHTML = themes.map(([id, name, swatches]) => `<button class="theme-button" data-theme-id="${id}" aria-pressed="${theme === id}"><span class="theme-name">${name}</span><span class="swatches" aria-hidden="true">${swatches.map(c => `<i style="--swatch:${c}"></i>`).join('')}</span></button>`).join('');
 }
 function renderFilters() {
   const all = activeRecords();
@@ -63,10 +63,10 @@ function renderCalendar() {
   const byDate = new Map();
   all.forEach(p => { const date = observedDate(p, selectedYear), key = `${p.month}-${date.getDate()}`; if (!byDate.has(key)) byDate.set(key, []); byDate.get(key).push(p); });
   $('year-grid').innerHTML = MONTHS.map((month, index) => {
-    const number = index + 1, offset = (new Date(selectedYear, index, 1).getDay() + 6) % 7, count = daysInMonth(selectedYear, number);
+    const number = index + 1, count = daysInMonth(selectedYear, number);
     const currentMonth = today.getFullYear() === selectedYear && today.getMonth() === index;
-    const cells = Array.from({ length: 42 }, (_, position) => {
-      const day = position - offset + 1;
+    const cells = Array.from({ length: 35 }, (_, position) => {
+      const day = position + 1;
       if (day < 1 || day > count) return '<span class="blank" aria-hidden="true"></span>';
       const people = byDate.get(`${number}-${day}`) || [], isToday = currentMonth && day === today.getDate();
       const title = `${month} ${day}, ${selectedYear}${isToday ? ' · Today' : ''}${people.length ? ` · ${people.map(p => p.name).join(', ')}${people.some(p => p.month === 2 && p.day === 29 && day === 28) ? ' (February 29 observed)' : ''}` : ' · Add a birthday'}`;
@@ -75,16 +75,16 @@ function renderCalendar() {
     return `<section class="month${currentMonth ? ' current-month' : ''}" aria-label="${month} ${selectedYear}"><h3 class="month-heading">${month.slice(0, 3).toUpperCase()}${currentMonth ? '<span class="month-dot" aria-hidden="true"></span>' : ''}</h3><div class="month-grid">${cells}</div></section>`;
   }).join('');
   const dates = byDate.size;
-  $('calendar-summary').innerHTML = `<strong>${all.length}</strong> ${all.length === 1 ? 'person' : 'people'} · <strong>${dates}</strong> ${dates === 1 ? 'day' : 'days'} to celebrate`;
+  $('calendar-summary').innerHTML = `<strong>${all.length}</strong> ${all.length === 1 ? 'person' : 'people'} · <strong>${dates}</strong> ${dates === 1 ? 'date' : 'dates'}`;
 }
 function personCard(person) {
   const next = nextBirthday(person), initials = person.name.trim().split(/\s+/u).slice(0, 2).map(s => [...s][0]).join('').toUpperCase();
-  const label = next.days === 0 ? 'Today ♡' : next.days === 1 ? 'Tomorrow' : `in ${next.days} days`;
+  const label = next.days === 0 ? 'Today' : next.days === 1 ? 'Tomorrow' : `in ${next.days} days`;
   return `<button class="person-card" data-edit="${escapeHTML(person.id)}" aria-label="Edit ${escapeHTML(person.name)}'s birthday"><span class="avatar" style="--color:${color(person.category)}" aria-hidden="true">${escapeHTML(initials)}</span><span class="person-info"><span class="person-name">${escapeHTML(person.name)}</span><span class="person-date">${MONTHS[person.month - 1].slice(0, 3)} ${person.day} <span aria-hidden="true">·</span> ${escapeHTML(categoryLabel(person.category))}${next.age !== null ? ` · Turning ${next.age}` : ''}</span></span><span class="countdown${next.days <= 7 ? ' soon' : ''}">${label}</span></button>`;
 }
 function emptyState(forSearch = false) {
-  if (forSearch || activeRecords().length) return '<div class="empty-state"><p>No birthdays here yet. Try another filter or search.</p></div>';
-  return '<div class="empty-state"><div class="empty-symbol" aria-hidden="true">✳</div><h3>Good people make a year.</h3><p>Add your first birthday and give their day a little glow.</p><button class="text-button" data-add-first>Add someone you care about <span aria-hidden="true">↗</span></button></div>';
+  if (forSearch || activeRecords().length) return '<div class="empty-state"><p>No matching birthdays.</p></div>';
+  return '<div class="empty-state"><p>No birthdays saved.</p><button class="text-button" data-add-first>Add birthday</button></div>';
 }
 function renderPeople() {
   const upcoming = sortUpcoming(filteredRecords());
@@ -95,7 +95,7 @@ function renderPeople() {
 function render() {
   renderFilters(); renderCalendar(); renderPeople(); storageNotice();
   $('demo-banner').hidden = !demo;
-  $('demo-button').textContent = demo ? 'Back to your people ↗' : 'Explore a demo ↗';
+  $('demo-button').textContent = demo ? 'Exit demo' : 'Demo';
 }
 function setView(next) {
   view = next;
@@ -123,7 +123,7 @@ function openEditor(person = null, date = null) {
   updateDays(person?.day || date?.day || 1);
   $('relationship').value = person?.category || 'friends';
   $('person-note').value = person?.note || '';
-  $('editor-title').textContent = person ? 'Their special day' : 'Add a birthday';
+  $('editor-title').textContent = person ? 'Edit birthday' : 'Add a birthday';
   $('delete-button').hidden = !person;
   $('delete-confirm').hidden = true;
   $('demo-editor-note').hidden = !demo;
@@ -188,7 +188,7 @@ document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('c
 $('year-grid').addEventListener('click', event => { const button = event.target.closest('.day'); if (button) openDay(Number(button.dataset.month), Number(button.dataset.day)); });
 $('year-grid').addEventListener('keydown', event => {
   const button = event.target.closest('.day'); if (!button) return;
-  const moves = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 7, ArrowLeft: -7 };
+  const moves = { ArrowDown: 7, ArrowUp: -7, ArrowRight: 1, ArrowLeft: -1 };
   if (!(event.key in moves) && event.key !== 'Home' && event.key !== 'End') return;
   event.preventDefault();
   const grid = button.closest('.month-grid'), buttons = [...grid.querySelectorAll('.day')];
@@ -202,7 +202,7 @@ $('birthday-form').addEventListener('submit', event => {
     const person = validateRecord({ id, name: $('person-name').value, month: Number($('birth-month').value), day: Number($('birth-day').value), year: $('birth-year').value ? Number($('birth-year').value) : null, category: $('relationship').value, note: $('person-note').value });
     const next = [...activeRecords()], index = next.findIndex(p => p.id === id);
     if (index >= 0) next[index] = person; else next.push(person);
-    if (commit(next)) { $('editor').close(); toast(demo ? 'Demo birthday saved' : 'A little day worth remembering. Saved.'); }
+    if (commit(next)) { $('editor').close(); toast(demo ? 'Demo birthday saved' : 'Birthday saved'); }
   } catch (error) { $('form-error').textContent = error.message; }
 });
 $('delete-button').onclick = () => { $('delete-confirm').hidden = false; $('cancel-delete').focus(); };
@@ -233,7 +233,7 @@ $('confirm-import').onclick = () => {
   // Backups always import into the real collection, even when previewing the demo.
   const wasDemo = demo; demo = false;
   const merged = mergeRecords(records, stagedImport), count = merged.length - records.length;
-  if (commit(merged)) { demoRecords = []; filter = 'all'; stagedImport = null; $('import-preview').hidden = true; render(); $('backup-status').textContent = `${count} birthdays added. Your collection is ready.`; toast('Backup imported'); }
+  if (commit(merged)) { demoRecords = []; filter = 'all'; stagedImport = null; $('import-preview').hidden = true; render(); $('backup-status').textContent = `${count} birthdays added.`; toast('Backup imported'); }
   else demo = wasDemo;
 };
 $('cancel-import').onclick = () => { stagedImport = null; $('import-preview').hidden = true; };
@@ -243,8 +243,27 @@ $('reset-storage').onclick = () => {
   try { localStorage.removeItem(STORAGE_KEY); unreadable = null; storageBlocked = false; records = []; render(); toast('Storage reset. You can add birthdays again.'); } catch { toast('Device storage is still unavailable.'); }
 };
 window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); deferredInstall = event; });
-window.addEventListener('appinstalled', () => { deferredInstall = null; $('install-button').hidden = true; });
-$('install-button').onclick = async () => { if (deferredInstall) { await deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; } else { showDialog('settings-dialog'); $('install-help').scrollIntoView({ block: 'nearest' }); } };
+window.addEventListener('appinstalled', () => { deferredInstall = null; $('install-button').hidden = true; toast('App installed'); });
+$('install-button').onclick = async () => {
+  if (!deferredInstall) {
+    $('install-status').textContent = '';
+    showDialog('settings-dialog');
+    $('install-help').scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  const prompt = deferredInstall;
+  deferredInstall = null;
+  $('install-button').disabled = true;
+  try {
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    if (choice.outcome === 'accepted') toast('Installation requested. Wait for Chrome to finish.');
+  } catch {
+    $('install-status').textContent = 'Installation could not start. Try Chrome’s menu → Add to Home screen.';
+    showDialog('settings-dialog');
+    $('install-help').scrollIntoView({ block: 'nearest' });
+  } finally { $('install-button').disabled = false; }
+};
 if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('install-button').hidden = true;
 window.addEventListener('storage', event => {
   if (event.key === STORAGE_KEY || event.key === null) {
@@ -259,11 +278,34 @@ function refreshDate() { const current = new Date().toDateString(); if (lastDayC
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDate(); });
 setInterval(refreshDate, 60000);
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').then(registration => {
-    registration.addEventListener('updatefound', () => {
+  let controller = navigator.serviceWorker.controller, updateRequested = false;
+  function offerUpdate(registration) {
+    if (!registration.waiting || !navigator.serviceWorker.controller) return;
+    $('update-button').hidden = false;
+    $('update-button').onclick = () => {
+      updateRequested = true;
+      $('update-button').disabled = true;
+      $('update-button').textContent = 'Updating…';
+      registration.waiting?.postMessage({ type: 'ACTIVATE_UPDATE' });
+    };
+  }
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (updateRequested) { location.reload(); return; }
+    if (controller) {
+      $('update-button').hidden = false;
+      $('update-button').textContent = 'Reload app';
+      $('update-button').onclick = () => location.reload();
+    }
+    controller = navigator.serviceWorker.controller;
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
+    offerUpdate(registration);
+    const watchWorker = () => {
       const worker = registration.installing;
-      worker?.addEventListener('statechange', () => { if (worker.state === 'installed' && navigator.serviceWorker.controller) toast('An app update is ready. Close all Dayglow windows and reopen to update.'); });
-    });
+      worker?.addEventListener('statechange', () => { if (worker.state === 'installed') offerUpdate(registration); });
+    };
+    watchWorker();
+    registration.addEventListener('updatefound', watchWorker);
   }).catch(() => toast('Offline setup didn’t finish. Reopen while online to try again.'));
 }
 setTheme(theme, false); render();

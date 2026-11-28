@@ -1,10 +1,10 @@
 # Dayglow
 
-A small, private birthday calendar with a neon soul.
+A local, offline birthday calendar.
 
 **[Open the app →](https://jmsett.github.io/birthday-app/)**
 
-Twelve GitHub-style month grids show birthdays as colored squares. Birthdays on the same day become a stack of offset tiles. Tap any square to see its people or add someone, or use the searchable People view.
+Twelve month grids show birthdays as colored squares. Each month starts in the top-left corner and fills rows from left to right, without weekday padding. Birthdays on the same day become a stack of offset tiles. Tap any square to view or add birthdays, or use the searchable People view.
 
 - Add, edit and delete birthdays, with optional birth year and personal notes.
 - Filter by Family, Close friends, Friends, Partner or Other.
@@ -36,9 +36,11 @@ Open `http://127.0.0.1:4173`. Use localhost or HTTPS for service workers and ins
 
 This repository publishes directly from **main / (root)** using GitHub Pages' existing branch deployment. `index.html` is the entry point and `.nojekyll` disables Jekyll processing. Push changes to `main` to trigger the Pages build and deployment. There is no build output to commit and no hosting secret to configure.
 
-All URLs are relative, including the manifest, start URL and service-worker scope, so the app works under `/birthday-app/`. Keep the app on the same origin to preserve access to existing local storage.
+Asset URLs, the manifest start URL and service-worker scope are relative. The PWA identity is explicitly `/birthday-app/`: manifest IDs resolve against the origin, so `./` would incorrectly identify the domain root as this app. The installed app launches `index.html` directly. Keep the app on the same origin to preserve access to existing local storage.
 
-When changing any app-shell asset, increment `CACHE`'s release suffix in `sw.js`. A complete new shell is cached during installation; updates wait until all older Dayglow windows close, preventing mixed asset versions. Birthdays are separate from the app-shell cache and survive app updates.
+When changing any app-shell asset, increment `CACHE`'s release suffix in `sw.js`. A complete new shell is cached during installation. Updates wait until all older Dayglow windows close or the user clicks **Update app**, which activates the prepared shell and reloads. Installation metadata is refreshed from the network when available and cached for offline use. Birthdays are separate from the app-shell cache and survive app updates.
+
+For the first update from the original release, open the site online once, close all Dayglow tabs and installed windows, then reopen it before retrying installation. The old release cannot display the new update button. There is no need to clear browser data. Android's native installer and WebAPK launch still require checking on an Android device; desktop Chrome's manifest/installability checks do not verify that platform integration.
 
 ## Checks
 

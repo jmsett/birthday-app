@@ -86,7 +86,7 @@ def main():
         browser.get(base)
         wait.until(lambda _: len(browser.find_elements(By.CSS_SELECTOR, '.month')) == 12)
         assert not data()
-        assert 'Good people make a year' in element('upcoming').text
+        assert 'No birthdays saved.' in element('upcoming').text
         assert len(browser.find_elements(By.CSS_SELECTOR, '.day')) in [365, 366]
         assert js('return document.documentElement.scrollWidth <= innerWidth'), 'Mobile overflow'
         browser.save_screenshot(str(RESULTS / 'mobile-empty.png'))
@@ -186,18 +186,46 @@ def main():
         # Service worker, manifest and assets under a project path, with the network disabled.
         wait.until(lambda _: js('return Boolean(navigator.serviceWorker.controller)'))
         manifest = browser.execute_async_script('fetch("./manifest.webmanifest").then(r=>r.json()).then(arguments[0])')
-        assert manifest['start_url'] == './' and manifest['display'] == 'standalone'
+        assert manifest['start_url'] == './index.html' and manifest['display'] == 'standalone'
+        parsed_manifest = browser.execute_cdp_cmd('Page.getAppManifest', {})
+        assert not parsed_manifest['errors'], parsed_manifest['errors']
+        assert parsed_manifest['manifest']['id'] == base
+        assert parsed_manifest['manifest']['startUrl'] == base + 'index.html'
+        assert parsed_manifest['manifest']['scope'] == base
+        assert not browser.execute_cdp_cmd('Page.getInstallabilityErrors', {})['installabilityErrors']
         for icon in manifest['icons']:
             assert browser.execute_async_script('fetch(arguments[0]).then(r=>arguments[1](r.status))', icon['src']) == 200
         browser.execute_cdp_cmd('Network.enable', {})
         browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': True, 'latency': 0, 'downloadThroughput': 0, 'uploadThroughput': 0})
-        browser.refresh()
+        browser.get(base + 'index.html')
         wait.until(lambda _: len(browser.find_elements(By.CSS_SELECTOR, '.month')) == 12)
         assert len(data()) == 2
         add('Offline Person', 7, 22)
         assert len(data()) == 3
         browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': False, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
         print('PASS: project-path PWA assets, offline reload and offline birthday creation')
+
+        # A failed native prompt must surface instructions, not an unhandled rejection.
+        js('''
+          const event=new Event('beforeinstallprompt',{cancelable:true});
+          event.prompt=()=>Promise.reject(new Error('Installation unavailable'));
+          window.dispatchEvent(event);
+        ''')
+        click('install-button')
+        wait.until(lambda _: element('settings-dialog').is_displayed())
+        assert 'Installation could not start' in element('install-status').text
+        assert element('install-button').is_enabled()
+        close_dialog()
+        js('''
+          const event=new Event('beforeinstallprompt',{cancelable:true});
+          event.prompt=()=>Promise.resolve();
+          event.userChoice=Promise.resolve({outcome:'accepted'});
+          window.dispatchEvent(event);
+        ''')
+        click('install-button')
+        wait.until(lambda _: 'Installation requested' in element('toast').text)
+        assert element('install-button').is_enabled()
+        print('PASS: installation failure handling and accepted-prompt status')
 
         # Simulate quota exhaustion without destroying the existing collection.
         js('window.originalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException("Full","QuotaExceededError")}')
@@ -228,6 +256,14 @@ def main():
         for width in [320, 360, 390, 768, 1440]:
             browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 1000, 'deviceScaleFactor': 1, 'mobile': width < 600})
             assert js('return document.documentElement.scrollWidth <= innerWidth'), f'Overflow at {width}px'
+            assert js('''return [...document.querySelectorAll('.month')].every(month=>{
+              const first=month.querySelector('.day').getBoundingClientRect();
+              const heading=month.querySelector('.month-heading').getBoundingClientRect();
+              const grid=month.querySelector('.month-grid').getBoundingClientRect();
+              return Math.abs(first.x-heading.x)<1 && grid.right<=month.getBoundingClientRect().right+1 &&
+                [...month.querySelectorAll('.day')].filter(day=>(Number(day.dataset.day)-1)%7===0)
+                  .every(day=>Math.abs(day.getBoundingClientRect().x-first.x)<1);
+            })'''), f'Month rows must align left at {width}px'
         click('demo-button')
         browser.save_screenshot(str(RESULTS / 'desktop-demo.png'))
         errors = [line for line in browser.get_log('browser') if line['level'] == 'SEVERE' and 'ERR_INTERNET_DISCONNECTED' not in line['message']]

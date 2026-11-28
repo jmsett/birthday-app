@@ -1,10 +1,10 @@
 {
-  "id": "./",
+  "id": "/birthday-app/",
   "name": "Dayglow — Birthday Calendar",
   "short_name": "Dayglow",
-  "description": "Your people. Their days. A private birthday calendar that works offline.",
+  "description": "Track birthdays locally. Works offline.",
   "lang": "en",
-  "start_url": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#111410",
