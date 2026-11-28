@@ -6,7 +6,7 @@ A local, offline birthday calendar.
 
 Twelve month grids show birthdays as colored squares. Each month starts in the top-left corner and fills rows from left to right, without weekday padding. Birthdays on the same day become a stack of offset tiles. Tap any square to view or add birthdays, or use the searchable People view.
 
-On phones, each month fills the panel width with seven larger squares per row. Birthday stacks stay inside each square's reserved area, keeping the gaps clear. Partner birthdays have a subtle static glow.
+On phones, the compact overview shows three months per row, or two on narrow screens. Each month keeps seven squares per line and five rows. Birthday stacks stay inside each square's reserved area, keeping the gaps clear. Partner birthdays have a subtle static glow.
 
 - Add, edit and delete birthdays, with optional birth year and personal notes.
 - Filter by Family, Close friends, Friends, Partner or Other.

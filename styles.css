@@ -47,28 +47,8 @@
 }
 
 @media (max-width: 640px) {
-  .year-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-    padding-left: 0;
-    padding-right: 0;
-  }
-  .month-heading {
-    font-size: 12px;
-    margin-bottom: 10px;
-  }
   .month-grid {
-    --tile-inset: 3px;
-    --stack-step: 2px;
-    width: 100%;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-template-rows: repeat(5, auto);
-    gap: 6px;
-  }
-  .day,
-  .blank {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1;
+    --tile-inset: 1px;
+    --stack-step: 1px;
   }
 }

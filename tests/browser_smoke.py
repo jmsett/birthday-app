@@ -297,10 +297,13 @@ def main():
                   const first=month.querySelector('.day').getBoundingClientRect();
                   const seventh=month.querySelector('[data-day="7"]').getBoundingClientRect();
                   const eighth=month.querySelector('[data-day="8"]').getBoundingClientRect();
-                  return Math.abs(grid.width-month.getBoundingClientRect().width)<1 &&
-                    first.width>=30 && Math.abs(first.width-first.height)<1 &&
+                  return grid.width<=month.getBoundingClientRect().width+1 &&
+                    first.width<20 && Math.abs(first.width-first.height)<1 &&
+                    getComputedStyle(month.querySelector('.month-grid')).gridTemplateRows.split(' ').length===5 &&
                     Math.abs(first.y-seventh.y)<1 && eighth.y>first.bottom;
-                })'''), f'Mobile months must fill the panel with seven square cells per row at {width}px'
+                })'''), f'Compact months must retain seven squares per line and five rows at {width}px'
+                assert js('''return getComputedStyle(document.getElementById('year-grid'))
+                  .gridTemplateColumns.split(' ').length''') == (2 if width < 360 else 3), f'Month overview columns at {width}px'
             if width == 390:
                 js('window.scrollTo(0,0)')
                 browser.save_screenshot(str(RESULTS / 'mobile-stacks.png'))
