@@ -90,6 +90,21 @@ def main():
         assert 'Birthdays' in browser.title
         assert element('main').find_element(By.TAG_NAME, 'h1').text == 'Birthdays'
         assert 'Dayglow' not in browser.find_element(By.TAG_NAME, 'body').text
+        # Chrome may offer installation immediately in automation. Consume a
+        # synthetic dismissed offer to exercise the unavailable-prompt state.
+        js('''
+          const event=new Event('beforeinstallprompt',{cancelable:true});
+          event.prompt=()=>Promise.resolve();
+          event.userChoice=Promise.resolve({outcome:'dismissed'});
+          window.dispatchEvent(event);
+        ''')
+        assert element('install-button').is_displayed()
+        click('install-button')
+        wait.until(lambda _: not element('install-button').is_displayed())
+        click('install-help-button')
+        assert element('settings-dialog').is_displayed()
+        assert 'has not offered app installation' in element('install-status').text
+        close_dialog()
         assert len(browser.find_elements(By.CSS_SELECTOR, '.day')) in [365, 366]
         assert js('return document.documentElement.scrollWidth <= innerWidth'), 'Mobile overflow'
         browser.save_screenshot(str(RESULTS / 'mobile-empty.png'))
@@ -189,19 +204,21 @@ def main():
         # Service worker, manifest and assets under a project path, with the network disabled.
         wait.until(lambda _: js('return Boolean(navigator.serviceWorker.controller)'))
         manifest = browser.execute_async_script('fetch("./manifest.webmanifest").then(r=>r.json()).then(arguments[0])')
-        assert manifest['start_url'] == './index.html' and manifest['display'] == 'standalone'
+        assert manifest['start_url'] == '/birthday-app/' and manifest['display'] == 'standalone'
+        assert manifest['scope'] == '/birthday-app/'
+        assert manifest['prefer_related_applications'] is False
         assert manifest['short_name'] == 'Birthdays'
         parsed_manifest = browser.execute_cdp_cmd('Page.getAppManifest', {})
         assert not parsed_manifest['errors'], parsed_manifest['errors']
         assert parsed_manifest['manifest']['id'] == base
-        assert parsed_manifest['manifest']['startUrl'] == base + 'index.html'
+        assert parsed_manifest['manifest']['startUrl'] == base
         assert parsed_manifest['manifest']['scope'] == base
         assert not browser.execute_cdp_cmd('Page.getInstallabilityErrors', {})['installabilityErrors']
         for icon in manifest['icons']:
             assert browser.execute_async_script('fetch(arguments[0]).then(r=>arguments[1](r.status))', icon['src']) == 200
         browser.execute_cdp_cmd('Network.enable', {})
         browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': True, 'latency': 0, 'downloadThroughput': 0, 'uploadThroughput': 0})
-        browser.get(base + 'index.html')
+        browser.get(base)
         wait.until(lambda _: len(browser.find_elements(By.CSS_SELECTOR, '.month')) == 12)
         assert len(data()) == 2
         add('Offline Person', 7, 22)
@@ -215,10 +232,14 @@ def main():
           event.prompt=()=>Promise.reject(new Error('Installation unavailable'));
           window.dispatchEvent(event);
         ''')
+        assert element('install-button').is_displayed()
+        assert not element('install-help-button').is_displayed()
         click('install-button')
         wait.until(lambda _: element('settings-dialog').is_displayed())
         assert 'Installation could not start' in element('install-status').text
         assert element('install-button').is_enabled()
+        assert not element('install-button').is_displayed()
+        assert element('install-help-button').is_displayed()
         close_dialog()
         js('''
           const event=new Event('beforeinstallprompt',{cancelable:true});
@@ -229,7 +250,11 @@ def main():
         click('install-button')
         wait.until(lambda _: 'Installation requested' in element('toast').text)
         assert element('install-button').is_enabled()
-        print('PASS: installation failure handling and accepted-prompt status')
+        assert not element('install-button').is_displayed()
+        js('window.dispatchEvent(new Event("appinstalled"))')
+        assert not element('install-button').is_displayed()
+        assert not element('install-help-button').is_displayed()
+        print('PASS: native-install readiness, failure, dismissal, acceptance and installed states')
 
         # Simulate quota exhaustion without destroying the existing collection.
         js('window.originalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException("Full","QuotaExceededError")}')
@@ -272,7 +297,9 @@ def main():
         browser.refresh()
         wait.until(lambda _: len(browser.find_elements(By.CSS_SELECTOR, '.tile-layer')) == 6)
         assert js('''return [...document.querySelectorAll('.tile-layer[data-category="partner"]')]
-          .every(layer=>getComputedStyle(layer).boxShadow!=='none')''')
+          .every(layer=>getComputedStyle(layer).boxShadow==='none')''')
+        assert js('''return [...document.querySelectorAll('.avatar[data-category="partner"]')]
+          .every(avatar=>getComputedStyle(avatar).boxShadow==='none')''')
         assert js('''return [...document.querySelectorAll('.tile-layer[data-category="family"]')]
           .every(layer=>getComputedStyle(layer).boxShadow==='none')''')
         for width in [320, 360, 390, 768, 1440]:

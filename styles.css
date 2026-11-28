@@ -41,11 +41,6 @@
 .tile-layer:nth-child(3) {
   transform: translate(calc(2 * var(--stack-step)), calc(-2 * var(--stack-step)));
 }
-.tile-layer[data-category="partner"],
-.avatar[data-category="partner"] {
-  box-shadow: 0 0 7px 1px color-mix(in srgb, var(--partner) 28%, transparent);
-}
-
 @media (max-width: 640px) {
   .month-grid {
     --tile-inset: 1px;

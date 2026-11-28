@@ -6,7 +6,7 @@ A local, offline birthday calendar.
 
 Twelve month grids show birthdays as colored squares. Each month starts in the top-left corner and fills rows from left to right, without weekday padding. Birthdays on the same day become a stack of offset tiles. Tap any square to view or add birthdays, or use the searchable People view.
 
-On phones, the compact overview shows three months per row, or two on narrow screens. Each month keeps seven squares per line and five rows. Birthday stacks stay inside each square's reserved area, keeping the gaps clear. Partner birthdays have a subtle static glow.
+On phones, the compact overview shows three months per row, or two on narrow screens. Each month keeps seven squares per line and five rows. Birthday stacks stay inside each square's reserved area, keeping the gaps clear.
 
 - Add, edit and delete birthdays, with optional birth year and personal notes.
 - Filter by Family, Close friends, Friends, Partner or Other.
@@ -18,7 +18,9 @@ On phones, the compact overview shows three months per row, or two on narrow scr
 
 ## On your phone
 
-Open the app in Safari on iPhone or Chrome on Android. On iPhone, choose **Share → Add to Home Screen**. On Android, choose **Install app** or **Add to Home screen** from the browser menu. The in-app Install button opens the browser prompt when available, otherwise shows instructions.
+Open the app in Safari on iPhone or Chrome on Android. On iPhone, choose **Share → Add to Home Screen**. On Android, use **Install app** when Chrome offers it. The in-app Install button only appears after Chrome supplies a native `beforeinstallprompt` event. Otherwise, **Install help** explains availability; it never starts a shortcut flow. Dismissing or failing a prompt consumes it until Chrome offers another one.
+
+A Chrome-badged home-screen shortcut is different from an Android PWA installed as a WebAPK. Check **Android Settings → Apps → Birthdays** for the installed app. Chrome controls WebAPK creation through its browser/device installation services; the website cannot force that outcome. Installation can still fall back to a shortcut if Chrome's packaging service is unavailable. See [Google's PWA installation guide](https://web.dev/learn/pwa/installation). Low device storage can also prevent installation; export a backup before removing app or browser data.
 
 Data stays in this browser's local storage on this device. No account, server database, analytics, cloud sync or third-party runtime requests are involved. Installed apps and browsers may have different storage on some platforms. Export a backup before switching browsers/devices or clearing site data. Private browsing or browser eviction can remove local data. Backups contain readable personal information, so store them somewhere private.
 
@@ -31,16 +33,16 @@ February 29 birthdays appear on February 28 in non-leap years. The actual Februa
 The app uses plain HTML, CSS and JavaScript modules. No Node installation, dependency install or build is required.
 
 ```sh
-python3 -m http.server 4173 --bind 127.0.0.1
+python3 -m http.server 4173 --bind 127.0.0.1 --directory ..
 ```
 
-Open `http://127.0.0.1:4173`. Use localhost or HTTPS for service workers and installation. Browser developer tools can unregister the service worker and clear its **app-shell cache** during development; clearing all site storage also deletes your birthdays.
+Open `http://127.0.0.1:4173/birthday-app/` from this checkout, which must be named `birthday-app` for the command above. Use localhost or HTTPS for service workers and installation. Browser developer tools can unregister the service worker and clear its **app-shell cache** during development; clearing all site storage also deletes your birthdays.
 
 ## GitHub Pages
 
 This repository publishes directly from **main / (root)** using GitHub Pages' existing branch deployment. `index.html` is the entry point and `.nojekyll` disables Jekyll processing. Push changes to `main` to trigger the Pages build and deployment. There is no build output to commit and no hosting secret to configure.
 
-Asset URLs, the manifest start URL and service-worker scope are relative. The PWA identity is explicitly `/birthday-app/`: manifest IDs resolve against the origin, so `./` would incorrectly identify the domain root as this app. The installed app launches `index.html` directly. Keep the app on the same origin to preserve access to existing local storage.
+The manifest's identity, launch URL and scope are explicitly `/birthday-app/`, matching Family Manager's project-path setup. Its manifest link is versioned so browsers request the current installation metadata. Asset URLs and service-worker registration are relative to the project, and registration has an explicit scope. Manifest IDs resolve against the origin, so `./` would incorrectly identify the domain root as this app. Keep the app on the same origin to preserve access to existing local storage.
 
 When changing any app-shell asset, increment `CACHE`'s release suffix in `sw.js`. A complete new shell is cached during installation. Updates wait until all older Birthdays windows close or the user clicks **Update app**, which activates the prepared shell and reloads. Installation metadata is refreshed from the network when available and cached for offline use. Birthdays are separate from the app-shell cache and survive app updates.
 

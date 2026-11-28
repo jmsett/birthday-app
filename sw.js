@@ -1,7 +1,7 @@
 // Increment the release name whenever any app-shell asset changes.
 const CACHE_PREFIX = 'dayglow-shell-';
-const CACHE = `${CACHE_PREFIX}v4`;
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './core.js', './manifest.webmanifest', './assets/icon.svg', './assets/icon-192.png', './assets/icon-512.png', './assets/icon-maskable-512.png', './assets/apple-touch-icon.png'];
+const CACHE = `${CACHE_PREFIX}v5`;
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './core.js', './manifest.webmanifest?v=birthdays-install-2', './assets/icon.svg', './assets/icon-192.png', './assets/icon-512.png', './assets/icon-maskable-512.png', './assets/apple-touch-icon.png'];
 self.addEventListener('install', event => {
   // Leave updates waiting until all old app windows close: never mix shell versions.
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));

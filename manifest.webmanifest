@@ -4,9 +4,10 @@
   "short_name": "Birthdays",
   "description": "Track birthdays locally. Works offline.",
   "lang": "en",
-  "start_url": "./index.html",
-  "scope": "./",
+  "start_url": "/birthday-app/",
+  "scope": "/birthday-app/",
   "display": "standalone",
+  "prefer_related_applications": false,
   "background_color": "#111410",
   "theme_color": "#111410",
   "icons": [

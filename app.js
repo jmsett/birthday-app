@@ -242,29 +242,51 @@ $('reset-storage').onclick = () => {
   if (!$('reset-storage').dataset.backedUp) { toast('Download the recovery copy first.'); return; }
   try { localStorage.removeItem(STORAGE_KEY); unreadable = null; storageBlocked = false; records = []; render(); toast('Storage reset. You can add birthdays again.'); } catch { toast('Device storage is still unavailable.'); }
 };
-window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); deferredInstall = event; });
-window.addEventListener('appinstalled', () => { deferredInstall = null; $('install-button').hidden = true; toast('App installed'); });
+const appDisplayMode = matchMedia('(display-mode: standalone)');
+let browserReportsInstalled = false;
+function updateInstallButtons() {
+  const installed = browserReportsInstalled || appDisplayMode.matches || Boolean(navigator.standalone);
+  const ready = Boolean(deferredInstall) && !installed;
+  $('install-button').hidden = !ready;
+  $('install-help-button').hidden = installed || ready;
+}
+function showInstallHelp(message = '') {
+  $('install-status').textContent = message || 'Your browser has not offered app installation. It may already be installed, or installation is not available yet. Keep this page open briefly and check for Install app.';
+  if (!$('settings-dialog').open) showDialog('settings-dialog');
+  $('install-help').scrollIntoView({ block: 'nearest' });
+}
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  deferredInstall = event;
+  browserReportsInstalled = false;
+  updateInstallButtons();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstall = null;
+  browserReportsInstalled = true;
+  updateInstallButtons();
+  toast('Installation handed to Chrome. Check your apps when it finishes.');
+});
+$('install-help-button').onclick = () => showInstallHelp();
 $('install-button').onclick = async () => {
   if (!deferredInstall) {
-    $('install-status').textContent = '';
-    showDialog('settings-dialog');
-    $('install-help').scrollIntoView({ block: 'nearest' });
+    showInstallHelp();
     return;
   }
   const prompt = deferredInstall;
   deferredInstall = null;
   $('install-button').disabled = true;
+  updateInstallButtons();
   try {
     await prompt.prompt();
     const choice = await prompt.userChoice;
     if (choice.outcome === 'accepted') toast('Installation requested. Wait for Chrome to finish.');
   } catch {
-    $('install-status').textContent = 'Installation could not start. Try Chrome’s menu → Add to Home screen.';
-    showDialog('settings-dialog');
-    $('install-help').scrollIntoView({ block: 'nearest' });
-  } finally { $('install-button').disabled = false; }
+    showInstallHelp('Installation could not start. Restart Chrome and retry when Install app is offered.');
+  } finally { $('install-button').disabled = false; updateInstallButtons(); }
 };
-if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('install-button').hidden = true;
+appDisplayMode.addEventListener('change', updateInstallButtons);
+updateInstallButtons();
 window.addEventListener('storage', event => {
   if (event.key === STORAGE_KEY || event.key === null) {
     try { const raw = localStorage.getItem(STORAGE_KEY); records = raw === null ? [] : validateBackup(JSON.parse(raw)); unreadable = null; storageBlocked = false; }
@@ -298,7 +320,7 @@ if ('serviceWorker' in navigator) {
     }
     controller = navigator.serviceWorker.controller;
   });
-  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(registration => {
+  navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then(registration => {
     offerUpdate(registration);
     const watchWorker = () => {
       const worker = registration.installing;
