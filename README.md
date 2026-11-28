@@ -1,10 +1,12 @@
-# Dayglow
+# Birthdays
 
 A local, offline birthday calendar.
 
 **[Open the app →](https://jmsett.github.io/birthday-app/)**
 
 Twelve month grids show birthdays as colored squares. Each month starts in the top-left corner and fills rows from left to right, without weekday padding. Birthdays on the same day become a stack of offset tiles. Tap any square to view or add birthdays, or use the searchable People view.
+
+On phones, each month fills the panel width with seven larger squares per row. Birthday stacks stay inside each square's reserved area, keeping the gaps clear. Partner birthdays have a subtle static glow.
 
 - Add, edit and delete birthdays, with optional birth year and personal notes.
 - Filter by Family, Close friends, Friends, Partner or Other.
@@ -20,7 +22,9 @@ Open the app in Safari on iPhone or Chrome on Android. On iPhone, choose **Share
 
 Data stays in this browser's local storage on this device. No account, server database, analytics, cloud sync or third-party runtime requests are involved. Installed apps and browsers may have different storage on some platforms. Export a backup before switching browsers/devices or clearing site data. Private browsing or browser eviction can remove local data. Backups contain readable personal information, so store them somewhere private.
 
-February 29 birthdays appear on February 28 in non-leap years. The actual February 29 birthday remains saved. Dates use the device's local time; countdowns account for daylight saving changes. Dayglow does not send background birthday notifications.
+The app was previously called Dayglow. Its legacy `dayglow.birthdays.v1` and `dayglow.theme.v1` storage keys, backup schema, service-worker cache prefix, and `/birthday-app/` PWA identity are retained so renaming does not discard data or create another installed-app identity. Older backups still import normally; new backup downloads use the `birthdays-backup-` filename prefix.
+
+February 29 birthdays appear on February 28 in non-leap years. The actual February 29 birthday remains saved. Dates use the device's local time; countdowns account for daylight saving changes. Birthdays does not send background birthday notifications.
 
 ## Local development
 
@@ -38,9 +42,9 @@ This repository publishes directly from **main / (root)** using GitHub Pages' ex
 
 Asset URLs, the manifest start URL and service-worker scope are relative. The PWA identity is explicitly `/birthday-app/`: manifest IDs resolve against the origin, so `./` would incorrectly identify the domain root as this app. The installed app launches `index.html` directly. Keep the app on the same origin to preserve access to existing local storage.
 
-When changing any app-shell asset, increment `CACHE`'s release suffix in `sw.js`. A complete new shell is cached during installation. Updates wait until all older Dayglow windows close or the user clicks **Update app**, which activates the prepared shell and reloads. Installation metadata is refreshed from the network when available and cached for offline use. Birthdays are separate from the app-shell cache and survive app updates.
+When changing any app-shell asset, increment `CACHE`'s release suffix in `sw.js`. A complete new shell is cached during installation. Updates wait until all older Birthdays windows close or the user clicks **Update app**, which activates the prepared shell and reloads. Installation metadata is refreshed from the network when available and cached for offline use. Birthdays are separate from the app-shell cache and survive app updates.
 
-For the first update from the original release, open the site online once, close all Dayglow tabs and installed windows, then reopen it before retrying installation. The old release cannot display the new update button. There is no need to clear browser data. Android's native installer and WebAPK launch still require checking on an Android device; desktop Chrome's manifest/installability checks do not verify that platform integration.
+For the first update from the original release, open the site online once, close all Birthdays tabs and installed windows, then reopen it before retrying installation. The old release cannot display the new update button. There is no need to clear browser data. Android's native installer and WebAPK launch still require checking on an Android device; desktop Chrome's manifest/installability checks do not verify that platform integration.
 
 ## Checks
 

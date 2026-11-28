@@ -70,7 +70,7 @@ function renderCalendar() {
       if (day < 1 || day > count) return '<span class="blank" aria-hidden="true"></span>';
       const people = byDate.get(`${number}-${day}`) || [], isToday = currentMonth && day === today.getDate();
       const title = `${month} ${day}, ${selectedYear}${isToday ? ' · Today' : ''}${people.length ? ` · ${people.map(p => p.name).join(', ')}${people.some(p => p.month === 2 && p.day === 29 && day === 28) ? ' (February 29 observed)' : ''}` : ' · Add a birthday'}`;
-      return `<button class="day${isToday ? ' today' : ''}" data-month="${number}" data-day="${day}" tabindex="${(currentMonth ? isToday : day === 1) ? 0 : -1}" aria-label="${escapeHTML(title)}" title="${escapeHTML(title)}"${isToday ? ' aria-current="date"' : ''}>${people.slice(0, 3).map(p => `<span class="tile-layer" style="--color:${color(p.category)}" aria-hidden="true"></span>`).join('')}</button>`;
+      return `<button class="day${isToday ? ' today' : ''}${people.length ? ' has-birthday' : ''}" style="--stack-depth:${Math.max(0, Math.min(people.length, 3) - 1)}" data-month="${number}" data-day="${day}" tabindex="${(currentMonth ? isToday : day === 1) ? 0 : -1}" aria-label="${escapeHTML(title)}" title="${escapeHTML(title)}"${isToday ? ' aria-current="date"' : ''}>${people.slice(0, 3).map(p => `<span class="tile-layer" data-category="${p.category}" style="--color:${color(p.category)}" aria-hidden="true"></span>`).join('')}</button>`;
     }).join('');
     return `<section class="month${currentMonth ? ' current-month' : ''}" aria-label="${month} ${selectedYear}"><h3 class="month-heading">${month.slice(0, 3).toUpperCase()}${currentMonth ? '<span class="month-dot" aria-hidden="true"></span>' : ''}</h3><div class="month-grid">${cells}</div></section>`;
   }).join('');
@@ -80,7 +80,7 @@ function renderCalendar() {
 function personCard(person) {
   const next = nextBirthday(person), initials = person.name.trim().split(/\s+/u).slice(0, 2).map(s => [...s][0]).join('').toUpperCase();
   const label = next.days === 0 ? 'Today' : next.days === 1 ? 'Tomorrow' : `in ${next.days} days`;
-  return `<button class="person-card" data-edit="${escapeHTML(person.id)}" aria-label="Edit ${escapeHTML(person.name)}'s birthday"><span class="avatar" style="--color:${color(person.category)}" aria-hidden="true">${escapeHTML(initials)}</span><span class="person-info"><span class="person-name">${escapeHTML(person.name)}</span><span class="person-date">${MONTHS[person.month - 1].slice(0, 3)} ${person.day} <span aria-hidden="true">·</span> ${escapeHTML(categoryLabel(person.category))}${next.age !== null ? ` · Turning ${next.age}` : ''}</span></span><span class="countdown${next.days <= 7 ? ' soon' : ''}">${label}</span></button>`;
+  return `<button class="person-card" data-edit="${escapeHTML(person.id)}" aria-label="Edit ${escapeHTML(person.name)}'s birthday"><span class="avatar" data-category="${person.category}" style="--color:${color(person.category)}" aria-hidden="true">${escapeHTML(initials)}</span><span class="person-info"><span class="person-name">${escapeHTML(person.name)}</span><span class="person-date">${MONTHS[person.month - 1].slice(0, 3)} ${person.day} <span aria-hidden="true">·</span> ${escapeHTML(categoryLabel(person.category))}${next.age !== null ? ` · Turning ${next.age}` : ''}</span></span><span class="countdown${next.days <= 7 ? ' soon' : ''}">${label}</span></button>`;
 }
 function emptyState(forSearch = false) {
   if (forSearch || activeRecords().length) return '<div class="empty-state"><p>No matching birthdays.</p></div>';
@@ -210,7 +210,7 @@ $('cancel-delete').onclick = () => { $('delete-confirm').hidden = true; $('delet
 $('confirm-delete').onclick = () => { if (commit(activeRecords().filter(p => p.id !== $('record-id').value))) { $('editor').close(); toast('Birthday deleted'); } };
 $('export-button').onclick = () => {
   if (storageBlocked && unreadable !== null) { toast('Download a recovery copy below to preserve unreadable data.'); return; }
-  downloadJSON({ version: 1, exportedAt: new Date().toISOString(), birthdays: records }, `dayglow-backup-${new Date().toISOString().slice(0, 10)}.json`);
+  downloadJSON({ version: 1, exportedAt: new Date().toISOString(), birthdays: records }, `birthdays-backup-${new Date().toISOString().slice(0, 10)}.json`);
   $('backup-status').textContent = `${records.length} saved ${records.length === 1 ? 'birthday' : 'birthdays'} exported. Demo birthdays are excluded.`;
 };
 $('import-button').onclick = () => { if (storageBlocked) { toast('Restore device storage before importing.'); return; } $('import-file').click(); };
@@ -225,7 +225,7 @@ $('import-file').addEventListener('change', async event => {
     $('confirm-import').textContent = `Merge ${count} ${count === 1 ? 'birthday' : 'birthdays'}`;
     $('confirm-import').disabled = count === 0;
     $('import-preview').hidden = false; $('backup-status').textContent = '';
-  } catch (error) { $('backup-status').textContent = error instanceof SyntaxError ? 'This file isn’t valid JSON. Choose a Dayglow backup.' : error.message; }
+  } catch (error) { $('backup-status').textContent = error instanceof SyntaxError ? 'This file isn’t valid JSON. Choose a Birthdays backup.' : error.message; }
   event.target.value = '';
 });
 $('confirm-import').onclick = () => {
@@ -237,7 +237,7 @@ $('confirm-import').onclick = () => {
   else demo = wasDemo;
 };
 $('cancel-import').onclick = () => { stagedImport = null; $('import-preview').hidden = true; };
-$('recovery-export').onclick = () => { if (unreadable !== null) { downloadJSON(unreadable, 'dayglow-recovery.json'); $('reset-storage').dataset.backedUp = 'true'; toast('Recovery copy downloaded. You can now reset storage.'); } };
+$('recovery-export').onclick = () => { if (unreadable !== null) { downloadJSON(unreadable, 'birthdays-recovery.json'); $('reset-storage').dataset.backedUp = 'true'; toast('Recovery copy downloaded. You can now reset storage.'); } };
 $('reset-storage').onclick = () => {
   if (!$('reset-storage').dataset.backedUp) { toast('Download the recovery copy first.'); return; }
   try { localStorage.removeItem(STORAGE_KEY); unreadable = null; storageBlocked = false; records = []; render(); toast('Storage reset. You can add birthdays again.'); } catch { toast('Device storage is still unavailable.'); }

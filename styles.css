@@ -10,3 +10,65 @@
 
 .footer-actions{display:flex;align-items:center;gap:20px}.month-grid{width:max-content}.empty-state{text-align:left;padding:16px}.empty-state .text-button{min-height:36px}.footer{padding-top:16px;padding-bottom:16px}
 @media(max-width:640px){.footer-actions{gap:14px}.footer{padding-bottom:calc(12px + env(safe-area-inset-bottom))}.section-heading{margin-top:22px}.intro-actions .primary-button{gap:8px}.intro-actions .text-button{font-size:10px}}
+
+/* Each birthday stack stays inside its square, preserving the grid gutters. */
+.month-grid {
+  --tile-inset: 2px;
+  --stack-step: 1.5px;
+}
+.day {
+  background: transparent;
+  isolation: isolate;
+}
+.day::before {
+  content: '';
+  position: absolute;
+  inset: var(--tile-inset);
+  border-radius: 2px;
+  background: var(--cell);
+}
+.day.has-birthday::before {
+  display: none;
+}
+.tile-layer {
+  inset: calc(var(--tile-inset) + var(--stack-depth) * var(--stack-step))
+    calc(var(--tile-inset) + var(--stack-depth) * var(--stack-step))
+    var(--tile-inset) var(--tile-inset);
+}
+.tile-layer:nth-child(2) {
+  transform: translate(var(--stack-step), calc(-1 * var(--stack-step)));
+}
+.tile-layer:nth-child(3) {
+  transform: translate(calc(2 * var(--stack-step)), calc(-2 * var(--stack-step)));
+}
+.tile-layer[data-category="partner"],
+.avatar[data-category="partner"] {
+  box-shadow: 0 0 7px 1px color-mix(in srgb, var(--partner) 28%, transparent);
+}
+
+@media (max-width: 640px) {
+  .year-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .month-heading {
+    font-size: 12px;
+    margin-bottom: 10px;
+  }
+  .month-grid {
+    --tile-inset: 3px;
+    --stack-step: 2px;
+    width: 100%;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: repeat(5, auto);
+    gap: 6px;
+  }
+  .day,
+  .blank {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+}

@@ -87,6 +87,9 @@ def main():
         wait.until(lambda _: len(browser.find_elements(By.CSS_SELECTOR, '.month')) == 12)
         assert not data()
         assert 'No birthdays saved.' in element('upcoming').text
+        assert 'Birthdays' in browser.title
+        assert element('main').find_element(By.TAG_NAME, 'h1').text == 'Birthdays'
+        assert 'Dayglow' not in browser.find_element(By.TAG_NAME, 'body').text
         assert len(browser.find_elements(By.CSS_SELECTOR, '.day')) in [365, 366]
         assert js('return document.documentElement.scrollWidth <= innerWidth'), 'Mobile overflow'
         browser.save_screenshot(str(RESULTS / 'mobile-empty.png'))
@@ -160,8 +163,8 @@ def main():
             assert js('return localStorage.getItem("dayglow.theme.v1")') == theme
             browser.save_screenshot(str(RESULTS / f'theme-{theme}.png'))
         click('export-button')
-        wait.until(lambda _: list(pathlib.Path(temporary.name).glob('dayglow-backup-*.json')))
-        backup = json.loads(next(pathlib.Path(temporary.name).glob('dayglow-backup-*.json')).read_text())
+        wait.until(lambda _: list(pathlib.Path(temporary.name).glob('birthdays-backup-*.json')))
+        backup = json.loads(next(pathlib.Path(temporary.name).glob('birthdays-backup-*.json')).read_text())
         assert backup['birthdays'] == data()
         incoming = {'id': 'import-test', 'name': 'Leap Friend', 'month': 2, 'day': 29, 'year': 2000, 'category': 'friends', 'note': ''}
         backup['birthdays'].append(incoming)
@@ -187,6 +190,7 @@ def main():
         wait.until(lambda _: js('return Boolean(navigator.serviceWorker.controller)'))
         manifest = browser.execute_async_script('fetch("./manifest.webmanifest").then(r=>r.json()).then(arguments[0])')
         assert manifest['start_url'] == './index.html' and manifest['display'] == 'standalone'
+        assert manifest['short_name'] == 'Birthdays'
         parsed_manifest = browser.execute_cdp_cmd('Page.getAppManifest', {})
         assert not parsed_manifest['errors'], parsed_manifest['errors']
         assert parsed_manifest['manifest']['id'] == base
@@ -246,13 +250,31 @@ def main():
         click('reset-storage')
         assert js('return localStorage.getItem("dayglow.birthdays.v1")') == '{damaged'
         click('recovery-export')
-        wait.until(lambda _: (pathlib.Path(temporary.name) / 'dayglow-recovery.json').exists())
-        assert (pathlib.Path(temporary.name) / 'dayglow-recovery.json').read_text() == '{damaged'
+        wait.until(lambda _: (pathlib.Path(temporary.name) / 'birthdays-recovery.json').exists())
+        assert (pathlib.Path(temporary.name) / 'birthdays-recovery.json').read_text() == '{damaged'
         click('reset-storage')
         assert not data()
         close_dialog()
         print('PASS: failed-save handling and non-destructive recovery of corrupt storage')
 
+        # Three birthdays in a cell beside other birthdays exercise stack spacing,
+        # including a partner on the back sheet and at the edge of a row.
+        fixture = [
+            {'id': str(i), 'name': f'Layout person {i}', 'month': 1, 'day': day,
+             'year': None, 'category': category, 'note': ''}
+            for i, (day, category) in enumerate([
+                (1, 'family'), (1, 'close'), (1, 'partner'),
+                (2, 'friends'), (7, 'partner'), (8, 'family'),
+            ])
+        ]
+        js('localStorage.setItem("dayglow.birthdays.v1",JSON.stringify(arguments[0]))',
+           {'version': 1, 'birthdays': fixture})
+        browser.refresh()
+        wait.until(lambda _: len(browser.find_elements(By.CSS_SELECTOR, '.tile-layer')) == 6)
+        assert js('''return [...document.querySelectorAll('.tile-layer[data-category="partner"]')]
+          .every(layer=>getComputedStyle(layer).boxShadow!=='none')''')
+        assert js('''return [...document.querySelectorAll('.tile-layer[data-category="family"]')]
+          .every(layer=>getComputedStyle(layer).boxShadow==='none')''')
         for width in [320, 360, 390, 768, 1440]:
             browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 1000, 'deviceScaleFactor': 1, 'mobile': width < 600})
             assert js('return document.documentElement.scrollWidth <= innerWidth'), f'Overflow at {width}px'
@@ -264,6 +286,24 @@ def main():
                 [...month.querySelectorAll('.day')].filter(day=>(Number(day.dataset.day)-1)%7===0)
                   .every(day=>Math.abs(day.getBoundingClientRect().x-first.x)<1);
             })'''), f'Month rows must align left at {width}px'
+            assert js('''return [...document.querySelectorAll('.tile-layer')].every(layer=>{
+              const tile=layer.getBoundingClientRect(),slot=layer.closest('.day').getBoundingClientRect();
+              return tile.left>=slot.left+1 && tile.top>=slot.top+1 &&
+                tile.right<=slot.right-1 && tile.bottom<=slot.bottom-1;
+            })'''), f'Birthday stack crosses its reserved square at {width}px'
+            if width <= 640:
+                assert js('''return [...document.querySelectorAll('.month')].every(month=>{
+                  const grid=month.querySelector('.month-grid').getBoundingClientRect();
+                  const first=month.querySelector('.day').getBoundingClientRect();
+                  const seventh=month.querySelector('[data-day="7"]').getBoundingClientRect();
+                  const eighth=month.querySelector('[data-day="8"]').getBoundingClientRect();
+                  return Math.abs(grid.width-month.getBoundingClientRect().width)<1 &&
+                    first.width>=30 && Math.abs(first.width-first.height)<1 &&
+                    Math.abs(first.y-seventh.y)<1 && eighth.y>first.bottom;
+                })'''), f'Mobile months must fill the panel with seven square cells per row at {width}px'
+            if width == 390:
+                js('window.scrollTo(0,0)')
+                browser.save_screenshot(str(RESULTS / 'mobile-stacks.png'))
         click('demo-button')
         browser.save_screenshot(str(RESULTS / 'desktop-demo.png'))
         errors = [line for line in browser.get_log('browser') if line['level'] == 'SEVERE' and 'ERR_INTERNET_DISCONNECTED' not in line['message']]
