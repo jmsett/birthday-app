@@ -1,1 +1,63 @@
-# birthday-app
+# Dayglow
+
+A small, private birthday calendar with a neon soul.
+
+**[Open the app →](https://jmsett.github.io/birthday-app/)**
+
+Twelve GitHub-style month grids show birthdays as colored squares. Birthdays on the same day become a stack of offset tiles. Tap any square to see its people or add someone, or use the searchable People view.
+
+- Add, edit and delete birthdays, with optional birth year and personal notes.
+- Filter by Family, Close friends, Friends, Partner or Other.
+- Switch between Cyberpunk, Synthwave and Blade Runner palettes in Settings.
+- Upcoming birthdays include countdowns and ages when a birth year is known.
+- Explore sample birthdays in an isolated demo; samples never enter your saved collection.
+- Export and merge JSON backups in Settings. Import preserves existing records and skips duplicate IDs or matching names/dates.
+- Install as a PWA and reopen offline after the first successful visit.
+
+## On your phone
+
+Open the app in Safari on iPhone or Chrome on Android. On iPhone, choose **Share → Add to Home Screen**. On Android, choose **Install app** or **Add to Home screen** from the browser menu. The in-app Install button opens the browser prompt when available, otherwise shows instructions.
+
+Data stays in this browser's local storage on this device. No account, server database, analytics, cloud sync or third-party runtime requests are involved. Installed apps and browsers may have different storage on some platforms. Export a backup before switching browsers/devices or clearing site data. Private browsing or browser eviction can remove local data. Backups contain readable personal information, so store them somewhere private.
+
+February 29 birthdays appear on February 28 in non-leap years. The actual February 29 birthday remains saved. Dates use the device's local time; countdowns account for daylight saving changes. Dayglow does not send background birthday notifications.
+
+## Local development
+
+The app uses plain HTML, CSS and JavaScript modules. No Node installation, dependency install or build is required.
+
+```sh
+python3 -m http.server 4173 --bind 127.0.0.1
+```
+
+Open `http://127.0.0.1:4173`. Use localhost or HTTPS for service workers and installation. Browser developer tools can unregister the service worker and clear its **app-shell cache** during development; clearing all site storage also deletes your birthdays.
+
+## GitHub Pages
+
+This repository publishes directly from **main / (root)** using GitHub Pages' existing branch deployment. `index.html` is the entry point and `.nojekyll` disables Jekyll processing. Push changes to `main` to trigger the Pages build and deployment. There is no build output to commit and no hosting secret to configure.
+
+All URLs are relative, including the manifest, start URL and service-worker scope, so the app works under `/birthday-app/`. Keep the app on the same origin to preserve access to existing local storage.
+
+When changing any app-shell asset, increment `CACHE`'s release suffix in `sw.js`. A complete new shell is cached during installation; updates wait until all older Dayglow windows close, preventing mixed asset versions. Birthdays are separate from the app-shell cache and survive app updates.
+
+## Checks
+
+The browser regression suite requires Python 3, Selenium, Chrome and a matching ChromeDriver. Install Selenium in your preferred virtual environment if needed (`pip install selenium`).
+
+```sh
+python3 tests/browser_smoke.py --driver /path/to/chromedriver --chrome /path/to/chrome
+git diff --check
+```
+
+The suite starts its own temporary server under `/birthday-app/` and checks real add/edit/delete interactions, same-day stacks, search and filters, theme persistence, JSON download/import, duplicate protection, leap days, DST and year rollover, storage failure/recovery, offline reload and saving, and layouts from 320 to 1440 pixels. Screenshots go to ignored `test-results/`. Browser downloads and test data are isolated from your normal browser profile. Native iOS/Android installation should additionally be checked on real devices.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `index.html`, `styles.css` | Responsive UI, native dialogs and theme tokens |
+| `app.js` | UI interactions, persistence, backup and installation |
+| `core.js` | Validation, recurring dates, countdowns and merging |
+| `sw.js`, `manifest.webmanifest` | Offline app shell and PWA metadata |
+| `assets/` | Local favicon and install icons |
+| `tests/browser_smoke.py` | Browser regression suite |

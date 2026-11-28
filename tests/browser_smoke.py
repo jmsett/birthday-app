@@ -1,0 +1,244 @@
+"""Real-browser regression checks. Requires Python 3, Selenium, Chrome and ChromeDriver.
+
+python3 tests/browser_smoke.py --driver /path/to/chromedriver --chrome /path/to/chrome
+"""
+import argparse
+import functools
+import http.server
+import json
+import pathlib
+import tempfile
+import threading
+import time
+
+from selenium import webdriver
+from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import Select, WebDriverWait
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RESULTS = ROOT / 'test-results'
+RESULTS.mkdir(exist_ok=True)
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        # Exercise the same subdirectory hosting used by GitHub Pages.
+        if path.startswith('/birthday-app/'):
+            path = path[len('/birthday-app'):]
+        return super().translate_path(path)
+
+    def log_message(self, *_):
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--driver', default='chromedriver')
+    parser.add_argument('--chrome')
+    args = parser.parse_args()
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=str(ROOT)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{server.server_port}/birthday-app/'
+    temporary = tempfile.TemporaryDirectory(prefix='dayglow-tests-')
+    options = Options()
+    if args.chrome:
+        options.binary_location = args.chrome
+    for arg in ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage']:
+        options.add_argument(arg)
+    options.add_experimental_option('mobileEmulation', {'deviceMetrics': {'width': 390, 'height': 844, 'pixelRatio': 1}})
+    options.add_experimental_option('prefs', {'download.default_directory': temporary.name, 'download.prompt_for_download': False})
+    options.set_capability('goog:loggingPrefs', {'browser': 'ALL'})
+    browser = webdriver.Chrome(service=Service(args.driver), options=options)
+    wait = WebDriverWait(browser, 15)
+
+    def element(id):
+        return browser.find_element(By.ID, id)
+
+    def click(id):
+        target = element(id)
+        browser.execute_script('arguments[0].scrollIntoView({block:"center"})', target)
+        target.click()
+
+    def js(code, *values):
+        return browser.execute_script(code, *values)
+
+    def data():
+        return js('return JSON.parse(localStorage.getItem("dayglow.birthdays.v1"))?.birthdays || []')
+
+    def close_dialog():
+        browser.find_element(By.CSS_SELECTOR, 'dialog[open] .close-dialog').click()
+
+    def add(name, month, day, category='friends', year=None, note=''):
+        click('add-button')
+        element('person-name').send_keys(name)
+        Select(element('birth-month')).select_by_value(str(month))
+        Select(element('birth-day')).select_by_value(str(day))
+        Select(element('relationship')).select_by_value(category)
+        if year:
+            element('birth-year').send_keys(str(year))
+        element('person-note').send_keys(note)
+        browser.find_element(By.CSS_SELECTOR, '#birthday-form [type=submit]').click()
+        wait.until(lambda _: not element('editor').is_displayed())
+
+    try:
+        browser.get(base)
+        wait.until(lambda _: len(browser.find_elements(By.CSS_SELECTOR, '.month')) == 12)
+        assert not data()
+        assert 'Good people make a year' in element('upcoming').text
+        assert len(browser.find_elements(By.CSS_SELECTOR, '.day')) in [365, 366]
+        assert js('return document.documentElement.scrollWidth <= innerWidth'), 'Mobile overflow'
+        browser.save_screenshot(str(RESULTS / 'mobile-empty.png'))
+
+        # Pure domain checks execute in the same JS engine as the app.
+        checks = browser.execute_async_script('''
+          const done=arguments[0]; import('./core.js').then(c=>{
+            const p={id:'a',name:'Test',month:2,day:29,year:2000,category:'family',note:''};
+            let invalid=false;try{c.validateRecord({...p,year:2001})}catch{invalid=true}
+            let corrupt=false;try{c.validateBackup({version:2,birthdays:[]})}catch{corrupt=true}
+            const utc=c.nextBirthday({...p,month:3,day:30},new Date(2026,2,28));
+            const rollover=c.nextBirthday({...p,month:1,day:1},new Date(2026,11,31));
+            done({leap:c.observedDate(p,2027).getDate()===28,
+              leapYear:c.observedDate(p,2028).getDate()===29,invalid,corrupt,
+              dst:utc.days===2,rollover:rollover.days===1,
+              today:c.nextBirthday(p,new Date(2026,1,28)).days===0,
+              merge:c.mergeRecords([p],[{...p,name:'Changed'}]).at(0).name==='Test'});
+          }).catch(e=>done({error:String(e)}));
+        ''')
+        assert all(checks.values()) and 'error' not in checks, checks
+        print('PASS: date, leap-year, DST, validation, merge and empty-state checks')
+
+        add('Alex Rivera', 1, 14, 'family', 1992, 'Chocolate cake <script>window.bad=true</script>')
+        add('Maya Chen', 1, 14, 'close')
+        assert len(data()) == 2
+        tile = browser.find_element(By.CSS_SELECTOR, '.day[data-month="1"][data-day="14"]')
+        assert len(tile.find_elements(By.CSS_SELECTOR, '.tile-layer')) == 2
+        tile.click()
+        assert len(browser.find_elements(By.CSS_SELECTOR, '#day-people .person-card')) == 2
+        assert '<script>' in element('day-people').text
+        assert not js('return window.bad || false')
+        browser.find_element(By.CSS_SELECTOR, '#day-people .person-card').click()
+        assert element('person-name').get_attribute('value') == 'Alex Rivera'
+        assert element('person-note').get_attribute('value').startswith('Chocolate cake')
+        element('person-name').clear()
+        element('person-name').send_keys('Alex Updated')
+        browser.find_element(By.CSS_SELECTOR, '#birthday-form [type=submit]').click()
+        browser.refresh()
+        wait.until(lambda _: 'Alex Updated' in element('upcoming').text)
+        assert data()[0]['year'] == 1992
+        print('PASS: add, shared-date layers, safe notes, edit and reload persistence')
+
+        click('people-view')
+        element('search').send_keys('maya')
+        assert len(browser.find_elements(By.CSS_SELECTOR, '#all-people .person-card')) == 1
+        browser.find_element(By.CSS_SELECTOR, '#all-people .person-card').click()
+        click('delete-button')
+        click('cancel-delete')
+        assert len(data()) == 2
+        click('delete-button')
+        click('confirm-delete')
+        assert len(data()) == 1
+        click('calendar-view')
+        browser.find_element(By.CSS_SELECTOR, '[data-filter="family"]').click()
+        assert '1 person' in element('calendar-summary').text
+        browser.find_element(By.CSS_SELECTOR, '[data-filter="friends"]').click()
+        assert '0 people' in element('calendar-summary').text
+        browser.find_element(By.CSS_SELECTOR, '[data-filter="all"]').click()
+        click('demo-button')
+        assert len(browser.find_elements(By.CSS_SELECTOR, '.tile-layer')) >= 15
+        assert len(data()) == 1
+        browser.save_screenshot(str(RESULTS / 'mobile-demo.png'))
+        click('exit-demo')
+        assert len(data()) == 1
+        print('PASS: search, relationship filters, confirmed deletion and isolated demo')
+
+        click('settings-button')
+        for theme in ['synthwave', 'bladerunner', 'cyberpunk']:
+            browser.find_element(By.CSS_SELECTOR, f'[data-theme-id="{theme}"]').click()
+            assert js('return document.documentElement.dataset.theme') == theme
+            assert js('return localStorage.getItem("dayglow.theme.v1")') == theme
+            browser.save_screenshot(str(RESULTS / f'theme-{theme}.png'))
+        click('export-button')
+        wait.until(lambda _: list(pathlib.Path(temporary.name).glob('dayglow-backup-*.json')))
+        backup = json.loads(next(pathlib.Path(temporary.name).glob('dayglow-backup-*.json')).read_text())
+        assert backup['birthdays'] == data()
+        incoming = {'id': 'import-test', 'name': 'Leap Friend', 'month': 2, 'day': 29, 'year': 2000, 'category': 'friends', 'note': ''}
+        backup['birthdays'].append(incoming)
+        import_file = pathlib.Path(temporary.name) / 'import.json'
+        import_file.write_text(json.dumps(backup))
+        element('import-file').send_keys(str(import_file))
+        wait.until(lambda _: element('import-preview').is_displayed())
+        assert '1 will be added' in element('import-description').text
+        click('confirm-import')
+        assert len(data()) == 2
+        element('import-file').send_keys(str(import_file))
+        wait.until(lambda _: element('import-preview').is_displayed())
+        assert not element('confirm-import').is_enabled()
+        click('cancel-import')
+        import_file.write_text('{bad json')
+        element('import-file').send_keys(str(import_file))
+        wait.until(lambda _: 'isn’t valid JSON' in element('backup-status').text)
+        assert len(data()) == 2
+        close_dialog()
+        print('PASS: theme persistence, real export download, validated import and duplicate protection')
+
+        # Service worker, manifest and assets under a project path, with the network disabled.
+        wait.until(lambda _: js('return Boolean(navigator.serviceWorker.controller)'))
+        manifest = browser.execute_async_script('fetch("./manifest.webmanifest").then(r=>r.json()).then(arguments[0])')
+        assert manifest['start_url'] == './' and manifest['display'] == 'standalone'
+        for icon in manifest['icons']:
+            assert browser.execute_async_script('fetch(arguments[0]).then(r=>arguments[1](r.status))', icon['src']) == 200
+        browser.execute_cdp_cmd('Network.enable', {})
+        browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': True, 'latency': 0, 'downloadThroughput': 0, 'uploadThroughput': 0})
+        browser.refresh()
+        wait.until(lambda _: len(browser.find_elements(By.CSS_SELECTOR, '.month')) == 12)
+        assert len(data()) == 2
+        add('Offline Person', 7, 22)
+        assert len(data()) == 3
+        browser.execute_cdp_cmd('Network.emulateNetworkConditions', {'offline': False, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
+        print('PASS: project-path PWA assets, offline reload and offline birthday creation')
+
+        # Simulate quota exhaustion without destroying the existing collection.
+        js('window.originalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException("Full","QuotaExceededError")}')
+        click('add-button')
+        element('person-name').send_keys('Must not be lost silently')
+        browser.find_element(By.CSS_SELECTOR, '#birthday-form [type=submit]').click()
+        assert element('editor').is_displayed()
+        assert 'Couldn’t save' in element('toast').text
+        assert len(data()) == 3
+        js('Storage.prototype.setItem=window.originalSet')
+        close_dialog()
+        js('localStorage.setItem("dayglow.birthdays.v1","{damaged")')
+        browser.refresh()
+        wait.until(lambda _: 'couldn’t be read' in element('notice').text)
+        click('add-button')
+        assert element('settings-dialog').is_displayed()
+        assert js('return localStorage.getItem("dayglow.birthdays.v1")') == '{damaged'
+        click('reset-storage')
+        assert js('return localStorage.getItem("dayglow.birthdays.v1")') == '{damaged'
+        click('recovery-export')
+        wait.until(lambda _: (pathlib.Path(temporary.name) / 'dayglow-recovery.json').exists())
+        assert (pathlib.Path(temporary.name) / 'dayglow-recovery.json').read_text() == '{damaged'
+        click('reset-storage')
+        assert not data()
+        close_dialog()
+        print('PASS: failed-save handling and non-destructive recovery of corrupt storage')
+
+        for width in [320, 360, 390, 768, 1440]:
+            browser.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 1000, 'deviceScaleFactor': 1, 'mobile': width < 600})
+            assert js('return document.documentElement.scrollWidth <= innerWidth'), f'Overflow at {width}px'
+        click('demo-button')
+        browser.save_screenshot(str(RESULTS / 'desktop-demo.png'))
+        errors = [line for line in browser.get_log('browser') if line['level'] == 'SEVERE' and 'ERR_INTERNET_DISCONNECTED' not in line['message']]
+        assert not errors, errors
+        print('PASS: 320–1440px responsive layouts and no browser console errors')
+        print(f'All browser checks passed. Screenshots: {RESULTS}')
+    finally:
+        browser.quit()
+        server.shutdown()
+        temporary.cleanup()
+
+
+if __name__ == '__main__':
+    main()

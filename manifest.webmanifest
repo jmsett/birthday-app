@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Dayglow — Birthday Calendar",
+  "short_name": "Dayglow",
+  "description": "Your people. Their days. A private birthday calendar that works offline.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111410",
+  "theme_color": "#111410",
+  "icons": [
+    { "src": "./assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
